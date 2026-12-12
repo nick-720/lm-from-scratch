@@ -91,3 +91,27 @@ Then, Lucy had an idea. She said, "Let's ask our friend, the wise owl, for help.
 ```
 
 - Learned: Many factors affect the quality of the model output: Training steps, prompt choice, and temperature all can increase the quality of the output (for example, see settings used for this sample)
+
+## 2026-12-12 - Learning-rate sweep
+- Config: 5,000 steps, warmup 100, TF32+compile, defaults; 9 lr's from 1e-4 to 1e-1
+- Change / why: Finding the best max_lr, since 3e-4 was never tuned.
+- Results: 
+
+| LR | Final val loss (5k steps) |
+|---|---|
+| 1e-4 | 2.260 |
+| 3e-4 | 1.887 |
+| 6e-4 | 1.727 |
+| 1e-3 | 1.662 |
+| 1.7e-3 | 1.672 |
+| 3e-3 | 1.997 |
+| 1e-2 | 2.579 |
+| 3e-2 | 3.330 |
+| 1e-1 | 3.826 |
+
+1e-1 diverges from step ~500 for ~1000 steps before recovering 
+![LR sweep](assets/valid_loss_curve_lr_full.png)
+- Learned: 3e-4 was too cautious. The best learning rate sits approx. 2-3x below where instability starts. Higher learning rates win early and lose late. AdamW and clipping make high learning rates surprisingly hard to break.
+
+## 2026-12-13 - 40K run at 1e-3
+TODO NEXT

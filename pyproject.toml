@@ -20,6 +20,8 @@ dependencies = [
     "ty>=0.0.26",
     "ruff>=0.15.8",
     "tensorboard>=2.22.0",
+    "pandas>=3.1.2",
+    "matplotlib>=3.11.2",
 ]
 
 [build-system]

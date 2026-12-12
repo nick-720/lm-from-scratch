@@ -1,0 +1,24 @@
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
+import pandas as pd
+import matplotlib.pyplot as plt
+
+def load_run(run_dir):
+    ea = EventAccumulator(run_dir)
+    ea.Reload()
+    events = ea.Scalars("valid/loss")
+    steps = [event.step for event in events]
+    losses = [event.value for event in events]
+    df = pd.DataFrame({"step": steps, "loss": losses})
+    return df
+
+lrs = ["1e-4", "3e-4", "6e-4", "1e-3", "1.7e-3", "3e-3", "1e-2", "3e-2", "1e-1"]
+
+for lr in lrs:
+    df = load_run(f"./runs/lr_{lr}")
+    print(lr,df["loss"].iloc[-1])
+    plt.plot(df["step"], df["loss"].rolling(3).mean(), label=f"LR: {lr}")
+plt.xlabel("Step")
+plt.ylabel("Loss")
+plt.legend()
+#plt.ylim(1.5, 3.0)
+#plt.savefig("./assets/valid_loss_curve_lr_full.png")
