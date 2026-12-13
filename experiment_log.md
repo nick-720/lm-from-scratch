@@ -128,3 +128,18 @@ When they finished the laundry, Tim's mom said, "Good job, Tim! Now we can go to
 ```
 
 - Learned: learning rate sweeps on shorter runs to identify the ideal learning rate can be applied to longer runs. the 5k sweep gave us two similar learning rates to choose from (both sitting just below the rate where instability starts to show): 1.7e-3 and 1e-3. Since the run was longer the choice was to use 1e-3 because longer runs tend to favor lower learning rates. 
+
+## 2026-12-13 - Batch size sweep
+- Config: TF32+compile, lr 1e-3, defaults, and separate step sizes, warmups, eval interval, and batch sizes see below:
+
+| Warmup | Batch Size | Steps | Eval Interval
+|---|---|---|---|
+| 3200 | 1 | 160000 | 1600 |
+| 400 | 8 | 20000 | 200 |
+| 100 | 32 | 5000 | 50 |
+| 50 | 64 | 2500 | 25 |
+| 25 | 128 | 1250 | 12 |
+
+- Change / why: Finding the best batch size, since batch size was never tuned
+- Results/Learned: ![BS sweep](assets/batchsize_comparison.png)
+Batch sweep included batches of size 1, 8, 32, 64, and 128 with a learning rate of 1e-3 (originally tuned for batch 32). With a 41M-token budget for all, batch 32 had the best loss. Batches 8, 64, 128 all finished with a loss around 1.78-1.8. Batch 1 was the outlier finishing with a loss of 2.39 -- with the one caveat being that the learning rate likely held this run back. A slower learning rate would have helped because the gradients are too noisey for this batch size (1e-3 was tuned for batch 32). Smaller batches learn fast early because the weights get updated more often, but they are too noisey to settle into an a low loss. Bigger batches learn slower and don't have enough updates to really lower the loss. A faster learning rate would help with bigger batch sizes. Speed rises with batch size: there was a clear pattern in tok/s from 1 -> 8 -> 32 - 64, and 128 likely would have been fastest if the memory didn't overflow. 
