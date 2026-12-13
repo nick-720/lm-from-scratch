@@ -114,4 +114,17 @@ Then, Lucy had an idea. She said, "Let's ask our friend, the wise owl, for help.
 - Learned: 3e-4 was too cautious. The best learning rate sits approx. 2-3x below where instability starts. Higher learning rates win early and lose late. AdamW and clipping make high learning rates surprisingly hard to break.
 
 ## 2026-12-13 - 40K run at 1e-3
-TODO NEXT
+- Config: 40k steps, warmup 2000, max_lr 1e-3, TF32+compile
+- Change / why: Applying what we learned from the 5k step learning rate sweep: 1e-3 had the lowest loss
+- Results: val loss 1.412. An improvement compared to the original 40k run at 3e-4 with a val loss of 1.464.
+- Sample (0.3 temp, 0.9 top-p):
+
+Prompt: "Once upon a time"
+
+```text
+Once upon a time, there was a little boy named Tim. Tim was a very obedient boy. He always did what his mom and dad told him to do. One day, Tim's mom asked him to help her with the laundry. Tim was excited to help.
+Tim's mom said, "Tim, please help me with the laundry." Tim was happy to help. He picked up the clothes and put them in the big basket. He was very careful not to drop them.
+When they finished the laundry, Tim's mom said, "Good job, Tim! Now we can go to the park." Tim and his mom went to the park. Tim played with his friends and had a lot of fun. When it was time to go home, Tim's mom said, "Thank you for helping me, Tim. You are a very obedient boy." Tim smiled and said, "You're welcome, Mom. I'm happy I could help."
+```
+
+- Learned: learning rate sweeps on shorter runs to identify the ideal learning rate can be applied to longer runs. the 5k sweep gave us two similar learning rates to choose from (both sitting just below the rate where instability starts to show): 1.7e-3 and 1e-3. Since the run was longer the choice was to use 1e-3 because longer runs tend to favor lower learning rates. 
