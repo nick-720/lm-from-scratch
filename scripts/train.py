@@ -9,11 +9,11 @@ from cs336_basics.data import load_data
 from cs336_basics.checkpointing import save_checkpoint
 from torch.utils.tensorboard import SummaryWriter
 
-def evaluate(model, data, num_batches):
+def evaluate(model, data, num_batches, eval_batch_size):
     with torch.no_grad():
         total = 0
         for i in range(num_batches):
-            inputs, targets = load_data(dataset=data, batch_size=batch_size, context_length=context_length, device=device)
+            inputs, targets = load_data(dataset=data, batch_size=eval_batch_size, context_length=context_length, device=device)
             logits = model(inputs)
             loss = cross_entropy(logits, targets)
             total += loss.item()
@@ -31,7 +31,9 @@ parser.add_argument("--num_layers", type=int, default=4, help="Number of transfo
 parser.add_argument("--num_heads", type=int, default=16, help="Number of heads in attention sub-layer; d_model must divide evenly by num_heads")
 parser.add_argument("--d_ff", type=int, default=1344, help="Size of MLP projection sub-layer; should be 8/3 * d_model rounded to multiple of 64 (Happy GPU number)")
 parser.add_argument("--rope_theta", type=float, default=10000, help="RoPE base; sets the range of rotation speeds across pairs (bigger = longer reach)")
+parser.add_argument("--no_rope", action="store_true", help="Running this flag disables RoPE (NoPE)")
 parser.add_argument("--overfit", action="store_true", help="Train on one fixed batch every step (sanity check); omit for normal training")
+parser.add_argument("--norm", type=str, default="pre", choices=["pre", "none", "post"], help="Normalization type: 'pre' (default) or 'none' or 'post'")
 # Training args
 parser.add_argument("--batch_size", type=int, default=32, help="Windows per training step; bigger = smoother gradients but more GPU memory")
 parser.add_argument("--total_steps", type=int, default=200, help="Total training steps; also where cosine decay ends")
@@ -44,6 +46,7 @@ parser.add_argument("--compile", action="store_true", help="Compile model before
 # Evaluation args
 parser.add_argument("--eval_interval", type=int, default=50, help="How often (steps) validation loss is computed+printed")
 parser.add_argument("--eval_batches", type=int, default=10, help="How many validation batches are evaluated per check; more = steadier estimate but slower")
+parser.add_argument("--eval_batch_size", type=int, default=32, help="Batch size for validation")
 # Checkpoint args
 parser.add_argument("--checkpoint_path", type=str, default="./checkpoints/ts_train.pt", help="Path to checkpoint data output (.pt); folder must exist, and use a new name per run to avoid overwriting")
 parser.add_argument("--checkpoint_interval", type=int, default=100, help="Step frequency of checkpoint creation; every subsequent checkpoint overwrites the previous")
@@ -71,7 +74,9 @@ num_layers = args.num_layers
 num_heads = args.num_heads
 d_ff = args.d_ff
 rope_theta = args.rope_theta
-
+no_rope = args.no_rope
+if no_rope: rope_theta = None
+norm = args.norm
 # Training settings
 batch_size = args.batch_size
 overfit = args.overfit
@@ -86,6 +91,7 @@ use_compile = args.compile
 # Evaluation settings
 eval_interval = args.eval_interval
 eval_batches = args.eval_batches
+eval_batch_size = args.eval_batch_size
 
 # Checkpoint settings
 checkpoint_path = args.checkpoint_path
@@ -103,7 +109,9 @@ train_data = np.memmap(train_path, dtype="uint16", mode="r")
 valid_data = np.memmap(valid_path, dtype="uint16", mode="r")
 
 
-raw_model = TransformerLM(vocab_size=vocab_size, context_length=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta, device=device)
+raw_model = TransformerLM(vocab_size=vocab_size, context_length=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta, device=device, norm=norm)
+
+print(raw_model.layers[0].attn.rope)
 
 model = raw_model
 
@@ -139,7 +147,7 @@ for step in range(total_steps):
     if step % 10 == 0:
         print(f'{step}, {loss.item()}, {lr}')
     if step % eval_interval == 0:
-        val_loss = evaluate(model, valid_data, eval_batches)
+        val_loss = evaluate(model, valid_data, eval_batches, eval_batch_size)
         writer.add_scalar("valid/loss", val_loss, step)
         print(f"Validation loss: {val_loss}")
     if step > 0 and step % checkpoint_interval == 0:
@@ -150,7 +158,7 @@ elapsed = time.perf_counter() - start
 print(f'Total Duration:{elapsed}')
 print(f'Total Tokens:{batch_size * context_length * total_steps}')
 print(f'Tokens/s: {(batch_size * context_length * total_steps) / elapsed}')
-final_val_loss = evaluate(model, valid_data, eval_batches)
+final_val_loss = evaluate(model, valid_data, eval_batches, eval_batch_size)
 print(f"Final validation loss: {final_val_loss}")
 writer.add_scalar("valid/loss", final_val_loss, total_steps - 1)
 

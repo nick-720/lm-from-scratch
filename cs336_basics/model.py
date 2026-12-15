@@ -133,26 +133,40 @@ class CausalMultiHeadSelfAttention(nn.Module):
         return result    # 10. the output layer, and return
 
 class TransformerBlock(nn.Module):
-    def __init__(self, d_model, num_heads, d_ff, max_seq_len, theta, device=None, dtype=None):
+    def __init__(self, d_model, num_heads, d_ff, max_seq_len, theta, device=None, dtype=None, norm="pre"):
         super().__init__()
-        self.ln1 = RMSNorm(d_model=d_model, eps=1e-5, device=device, dtype=dtype)
+        self.norm = norm
+        if norm == "none":
+            self.ln1 = nn.Identity()
+        else:
+            self.ln1 = RMSNorm(d_model=d_model, eps=1e-5, device=device, dtype=dtype)
         self.attn = CausalMultiHeadSelfAttention(d_model=d_model, num_heads=num_heads, max_seq_len=max_seq_len, theta=theta, device=device, dtype=dtype)
-        self.ln2 = RMSNorm(d_model=d_model, eps=1e-5, device=device, dtype=dtype)
+        if norm == "none":
+            self.ln2 = nn.Identity()
+        else:
+            self.ln2 = RMSNorm(d_model=d_model, eps=1e-5, device=device, dtype=dtype)
         self.ffn = SwiGLU(d_model=d_model, d_ff=d_ff, device=device, dtype=dtype)
         # 1. build the block's four parts: ln1, attn, ln2, ffn
 
     def forward(self, x, token_positions=None):
-        x = x + self.attn(self.ln1(x), token_positions)    # 2. the attention sublayer, added to the stream
-        x = x + self.ffn(self.ln2(x))   # 3. the feed-forward sublayer, added to the stream
+        if self.norm == "post":
+            x = self.ln1(x + self.attn(x, token_positions))
+            x = self.ln2(x + self.ffn(x))
+        else:
+            x = x + self.attn(self.ln1(x), token_positions)
+            x = x + self.ffn(self.ln2(x))   # 3. the feed-forward sublayer, added to the stream
         return x    # 4. return
 
 class TransformerLM(nn.Module):
     def __init__(self, vocab_size, context_length, d_model, num_layers,
-                 num_heads, d_ff, rope_theta, device=None, dtype=None):
+                 num_heads, d_ff, rope_theta, device=None, dtype=None, norm="pre"):
         super().__init__()
         self.token_embeddings = Embedding(num_embeddings=vocab_size, embedding_dim=d_model, device=device, dtype=dtype)    # 1. token_embeddings: an Embedding
-        self.layers = nn.ModuleList([TransformerBlock(d_model=d_model, num_heads=num_heads, d_ff=d_ff, max_seq_len=context_length, theta=rope_theta, device=device, dtype=dtype) for _ in range(num_layers)])  # 2. layers: num_layers TransformerBlocks
-        self.ln_final = RMSNorm(d_model, eps=1e-5, device=device, dtype=dtype)    # 3. ln_final: an RMSNorm
+        self.layers = nn.ModuleList([TransformerBlock(d_model=d_model, num_heads=num_heads, d_ff=d_ff, max_seq_len=context_length, theta=rope_theta, device=device, dtype=dtype, norm=norm) for _ in range(num_layers)])  # 2. layers: num_layers TransformerBlocks
+        if norm == "none":
+            self.ln_final = nn.Identity()
+        else:
+            self.ln_final = RMSNorm(d_model, eps=1e-5, device=device, dtype=dtype)    # 3. ln_final: an RMSNorm
         self.lm_head = Linear(in_features=d_model, out_features=vocab_size, device=device, dtype=dtype)   # 4. lm_head: a Linear from d_model to vocab_size
 
     def forward(self, in_indices):

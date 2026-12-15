@@ -142,4 +142,24 @@ When they finished the laundry, Tim's mom said, "Good job, Tim! Now we can go to
 
 - Change / why: Finding the best batch size, since batch size was never tuned
 - Results/Learned: ![BS sweep](assets/batchsize_comparison.png)
-Batch sweep included batches of size 1, 8, 32, 64, and 128 with a learning rate of 1e-3 (originally tuned for batch 32). With a 41M-token budget for all, batch 32 had the best loss. Batches 8, 64, 128 all finished with a loss around 1.78-1.8. Batch 1 was the outlier finishing with a loss of 2.39 -- with the one caveat being that the learning rate likely held this run back. A slower learning rate would have helped because the gradients are too noisey for this batch size (1e-3 was tuned for batch 32). Smaller batches learn fast early because the weights get updated more often, but they are too noisey to settle into an a low loss. Bigger batches learn slower and don't have enough updates to really lower the loss. A faster learning rate would help with bigger batch sizes. Speed rises with batch size: there was a clear pattern in tok/s from 1 -> 8 -> 32 - 64, and 128 likely would have been fastest if the memory didn't overflow. 
+Batch sweep included batches of size 1, 8, 32, 64, and 128 with a learning rate of 1e-3 (originally tuned for batch 32). With a 41M-token budget for all, batch 32 had the best loss. Batches 8, 64, 128 all finished with a loss around 1.78-1.8. Batch 1 was the outlier finishing with a loss of 2.39 -- with the one caveat being that the learning rate likely held this run back. A slower learning rate would have helped because the gradients are too noisey for this batch size (1e-3 was tuned for batch 32). Smaller batches learn fast early because the weights get updated more often, but they are too noisey to settle into an a low loss. Bigger batches learn slower and don't have enough updates to really lower the loss. A faster learning rate would help with bigger batch sizes. Speed rises with batch size: there was a clear pattern in tok/s from 1 -> 8 -> 32 - 64, and 128 likely would have been fastest if the memory didn't overflow.
+
+# 2026-12-14 - Norm ablations (no norm + post-norm substitution)
+- Configs: 
+defaults, TF32+compile, lr 1e-3, 5k steps (warmup 100), no norm
+defaults, TF32+compile, lr 1e-3, 5k steps (warmup 100), post norm
+- Change / Why: evaluating the effect of our pre-norms by removing them or replacing them with post-norms
+- Results/Learned: 
+
+No norm: at 1e-3, it trains with one large spike around step 600 and ends about level with baseline (1.673 vs 1.662); at 3e-3, it has a starting loss of 17.2 and diverges to NaN by step 210, while the normed model trains fine. The norms' main contribution is stability.
+
+Post norm: 
+
+Nearly identical to pre-norm at 4 layers and 1e-3, slightly behind (1.701 vs 1.662); the effect would grow with depth.
+
+# 2026-12-15 - NoPE (RoPE ablations)
+- Config: defaults, TF32+compile, lr 1e-3, 5k steps (warmup 100), NoPE
+- Change / Why: evalutating the effect of RoPE vs. NoPE (RoPE ablation)
+- Results/Learned:
+The final gap between NoPE and RoPE is +0.10. At 1k steps the gap is +0.2, and narrows because with NoPE subsequent steps allow attention to build a rough idea of positions just from causal mask data. 
+![nope](assets/no_rope_comparison.png)

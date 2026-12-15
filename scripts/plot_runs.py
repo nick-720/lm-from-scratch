@@ -25,16 +25,21 @@ runs = {
     "test_40000": "LR 3e-4",
     "lr_1e-3_40k": "LR 1e-3",
 }
+norm_runs = {
+    "lr_1e-3": "Pre-norm (baseline)",
+    # "norm_none_3e-3": "No norm (3e-3)",
+    "norm_none": "No norm (1e-3)",
+    "nope": "No RoPE (1e-3)"
+}
 
-for folder, bs in batch_runs.items():
+for folder, label in norm_runs.items():
     df = load_run(f"./runs/{folder}")
-    df["tokens"] = df["step"] * bs * 256
-    plt.plot(df["tokens"], df["loss"], label=f"Batch {bs}")
-    plt.xlabel("Tokens processed")
-    plt.ylabel("Loss")
-    plt.legend()
-    plt.ylim(1.5, 3.5)
-    plt.savefig("./assets/batchsize_comparison.png")
+    plt.plot(df["step"], df["loss"], label=label)
+plt.xlabel("Step")
+plt.ylabel("Loss")
+plt.legend()
+plt.ylim(1.5, 3.5)
+plt.savefig("./assets/no_rope_comparison.png")
 
 
 
