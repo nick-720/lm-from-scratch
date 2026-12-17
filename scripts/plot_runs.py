@@ -32,14 +32,19 @@ norm_runs = {
     "nope": "No RoPE (1e-3)"
 }
 
-for folder, label in norm_runs.items():
+swiglu_silu_runs = {
+    "lr_1e-3": "SwiGLU (baseline)",
+    "silu_5k": "SiLU (no SwiGLU)"
+}
+
+for folder, label in swiglu_silu_runs.items():
     df = load_run(f"./runs/{folder}")
     plt.plot(df["step"], df["loss"], label=label)
 plt.xlabel("Step")
 plt.ylabel("Loss")
 plt.legend()
 plt.ylim(1.5, 3.5)
-plt.savefig("./assets/no_rope_comparison.png")
+plt.savefig("./assets/no_swiglu_comparison.png")
 
 
 

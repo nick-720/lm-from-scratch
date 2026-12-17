@@ -80,6 +80,18 @@ class SwiGLU(nn.Module):
         result = self.W2(gated_values)
         return result
 
+class SiLUFFN(nn.Module):
+    def __init__(self, d_model, d_ff, device=None, dtype=None):
+        super().__init__()
+        self.W1 = Linear(d_model, d_ff, device=device, dtype=dtype)
+        self.W2 = Linear(d_ff, d_model, device=device, dtype=dtype)
+
+    def forward(self, x):
+        z = self.W1(x)
+        hidden = silu(z)
+        result = self.W2(hidden)
+        return result
+
 class RotaryPositionalEmbedding(nn.Module):
     def __init__(self, theta, d_k, max_seq_len, device=None):
         super().__init__()
@@ -133,7 +145,7 @@ class CausalMultiHeadSelfAttention(nn.Module):
         return result    # 10. the output layer, and return
 
 class TransformerBlock(nn.Module):
-    def __init__(self, d_model, num_heads, d_ff, max_seq_len, theta, device=None, dtype=None, norm="pre"):
+    def __init__(self, d_model, num_heads, d_ff, max_seq_len, theta, device=None, dtype=None, norm="pre", ffn="swiglu"):
         super().__init__()
         self.norm = norm
         if norm == "none":
@@ -145,7 +157,10 @@ class TransformerBlock(nn.Module):
             self.ln2 = nn.Identity()
         else:
             self.ln2 = RMSNorm(d_model=d_model, eps=1e-5, device=device, dtype=dtype)
-        self.ffn = SwiGLU(d_model=d_model, d_ff=d_ff, device=device, dtype=dtype)
+        if ffn == "swiglu":
+            self.ffn = SwiGLU(d_model=d_model, d_ff=d_ff, device=device, dtype=dtype)
+        else:
+            self.ffn = SiLUFFN(d_model=d_model, d_ff=d_ff, device=device, dtype=dtype)
         # 1. build the block's four parts: ln1, attn, ln2, ffn
 
     def forward(self, x, token_positions=None):
@@ -159,10 +174,10 @@ class TransformerBlock(nn.Module):
 
 class TransformerLM(nn.Module):
     def __init__(self, vocab_size, context_length, d_model, num_layers,
-                 num_heads, d_ff, rope_theta, device=None, dtype=None, norm="pre"):
+                 num_heads, d_ff, rope_theta, device=None, dtype=None, norm="pre", ffn="swiglu"):
         super().__init__()
         self.token_embeddings = Embedding(num_embeddings=vocab_size, embedding_dim=d_model, device=device, dtype=dtype)    # 1. token_embeddings: an Embedding
-        self.layers = nn.ModuleList([TransformerBlock(d_model=d_model, num_heads=num_heads, d_ff=d_ff, max_seq_len=context_length, theta=rope_theta, device=device, dtype=dtype, norm=norm) for _ in range(num_layers)])  # 2. layers: num_layers TransformerBlocks
+        self.layers = nn.ModuleList([TransformerBlock(d_model=d_model, num_heads=num_heads, d_ff=d_ff, max_seq_len=context_length, theta=rope_theta, device=device, dtype=dtype, norm=norm, ffn=ffn) for _ in range(num_layers)])  # 2. layers: num_layers TransformerBlocks
         if norm == "none":
             self.ln_final = nn.Identity()
         else:

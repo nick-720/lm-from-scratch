@@ -43,6 +43,7 @@ parser.add_argument("--warmup_steps", type=int, default=20, help="Learning rate 
 parser.add_argument("--max_grad_norm", type=float, default=1.0, help="Max combined length (L2 norm) of all gradients; if larger, all are scaled down to just under it")
 parser.add_argument("--TF32", action="store_true", help="Set Matrix Multiplication on GPU to TF32")
 parser.add_argument("--compile", action="store_true", help="Compile model before run")
+parser.add_argument("--ffn", type=str, default="swiglu", choices=["swiglu", "silu"], help="Specificy FNN architecture (SwiGLU, or SiLU)")
 # Evaluation args
 parser.add_argument("--eval_interval", type=int, default=50, help="How often (steps) validation loss is computed+printed")
 parser.add_argument("--eval_batches", type=int, default=10, help="How many validation batches are evaluated per check; more = steadier estimate but slower")
@@ -87,6 +88,7 @@ warmup_steps = args.warmup_steps
 max_grad_norm = args.max_grad_norm
 f32 = args.TF32
 use_compile = args.compile
+ffn = args.ffn
 
 # Evaluation settings
 eval_interval = args.eval_interval
@@ -109,9 +111,10 @@ train_data = np.memmap(train_path, dtype="uint16", mode="r")
 valid_data = np.memmap(valid_path, dtype="uint16", mode="r")
 
 
-raw_model = TransformerLM(vocab_size=vocab_size, context_length=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta, device=device, norm=norm)
+raw_model = TransformerLM(vocab_size=vocab_size, context_length=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta, device=device, norm=norm, ffn=ffn)
 
-print(raw_model.layers[0].attn.rope)
+print(raw_model.layers[0].ffn)
+print(sum(p.numel() for p in raw_model.parameters()))
 
 model = raw_model
 
