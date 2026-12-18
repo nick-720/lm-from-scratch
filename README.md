@@ -31,6 +31,7 @@ From the final model (40k steps, validation loss 1.46), prompt `"Once upon a tim
 - RMSNorm, SwiGLU feed-forward, rotary position embeddings (RoPE)
 - Causal multi-head self-attention with numerically stable softmax
 - Full `TransformerLM`
+- Switchable variants for ablations: no norm / post-norm, no RoPE (NoPE), plain SiLU feed-forward
 
 **Training**
 - Cross-entropy loss (stable log-sum-exp form)
@@ -48,26 +49,31 @@ From the final model (40k steps, validation loss 1.46), prompt `"Once upon a tim
 
 | Setting | Value |
 |---|---|
-| Parameters | ~22.7M |
+| Parameters | ~22.7M (TinyStories), ~45.2M (OpenWebText) |
 | Layers | 4 |
 | Model dimension (`d_model`) | 512 |
 | Attention heads | 16 |
 | Feed-forward dimension (`d_ff`) | 1344 |
 | Context length | 256 |
-| Vocabulary size | 10,000 |
+| Vocabulary size | 10,000 (TinyStories), 32,000 (OpenWebText) |
 | RoPE θ | 10,000 |
+
+The OpenWebText model is the same architecture; the larger vocabulary roughly doubles the parameter count through the embedding table and LM head.
 
 ---
 
 ## Results
 
-All runs on TinyStories, trained on a laptop RTX 4090 (16 GB), batch size 32.
+All runs trained on a laptop RTX 4090 (16 GB), batch size 32.
 
-| Run | Steps | Tokens | Val loss | Perplexity | Time |
-|---|---|---|---|---|---|
-| Smoke test | 200 | 1.6M | 3.56 | ~35 | <1 min |
-| Low-resource | 5,000 | 41M | 1.91 | ~6.7 | 25 min |
-| Full | 40,000 | 328M | **1.46** | ~4.3 | 1.4 h |
+### TinyStories
+
+| Run | Steps | Tokens | LR | Val loss | Perplexity | Time |
+|---|---|---|---|---|---|---|
+| Smoke test | 200 | 1.6M | 3e-4 | 3.56 | ~35 | <1 min |
+| Low-resource | 5,000 | 41M | 3e-4 | 1.91 | ~6.7 | 25 min |
+| Full | 40,000 | 328M | 3e-4 | 1.46 | ~4.3 | 1.4 h |
+| Full, tuned LR | 40,000 | 328M | 1e-3 | **1.41** | ~4.1 | 1.3 h |
 
 ![Validation loss](assets/valid_loss_40k.png)
 
@@ -86,6 +92,71 @@ All runs on TinyStories, trained on a laptop RTX 4090 (16 GB), batch size 32.
 
 ---
 
+## Experiments
+
+Sweeps and ablations ran for 5,000 steps (41M tokens) on TinyStories unless noted. Full details are in [`experiment_log.md`](experiment_log.md).
+
+### Learning-rate sweep
+
+Nine log-spaced learning rates from 1e-4 to 1e-1. Best: **1e-3** (val 1.662), with 1.7e-3 close behind (1.672). From 3e-3 upward, loss got worse; 1e-2 plateaued, and 1e-1 diverged. Rerunning 1e-3 for the full 40k steps improved the final loss from 1.46 to 1.41.
+
+![Learning-rate sweep](assets/valid_loss_curve_lr_zoomed.png)
+
+### Batch-size sweep
+
+Fixed token budget (41M tokens), so smaller batches took more steps; warmup and eval intervals scaled with step count. The learning rate stayed at 1e-3 for all batch sizes.
+
+| Batch size | Val loss | Time |
+|---|---|---|
+| 1 | 2.391 | 65 min |
+| 8 | 1.797 | 15 min |
+| 32 | **1.662** | ~10 min |
+| 64 | 1.780 | 11 min |
+| 128 | 1.780 | 28 min |
+
+Batch 1 suffered from noisy gradients at an LR tuned for batch 32. Batch 128 filled the GPU's 16 GB and spilled into system memory, which slowed it down.
+
+![Batch-size sweep](assets/batchsize_comparison.png)
+
+### Ablations
+
+Each removes or swaps one component of the baseline (pre-norm, RoPE, SwiGLU), at LR 1e-3.
+
+| Variant | Val loss | Gap vs baseline |
+|---|---|---|
+| Baseline | 1.662 | — |
+| No RMSNorm | 1.673 | +0.011 |
+| Post-norm | 1.701 | +0.039 |
+| SiLU feed-forward (`d_ff` 2048, matched params) | 1.713 | +0.051 |
+| No positional embeddings (NoPE) | 1.764 | +0.102 |
+
+- **No RMSNorm:** nearly matched the baseline at 1e-3, but diverged to NaN at 3e-3. The norms buy a stability margin more than a lower loss.
+- **NoPE:** the biggest loss. The model can still recover rough position information through the causal mask, but more slowly and less precisely than with RoPE.
+- **SiLU vs SwiGLU:** with parameter counts matched, the gate gives a small but consistent gain.
+
+### OpenWebText
+
+Same architecture and training setup as the best TinyStories run (40k steps, LR 1e-3), with the 32k tokenizer.
+
+| Dataset | Val loss | Time |
+|---|---|---|
+| TinyStories | 1.41 | 1.3 h |
+| OpenWebText | 4.18 | 2.5 h |
+
+![TinyStories vs OpenWebText](assets/40k_comp.png)
+
+OWT's loss is much higher mainly because web text is far more diverse and harder to predict. Per-token losses also aren't strictly comparable across different tokenizers. The curve was still falling at 40k steps: by the Chinchilla rule of thumb (~20 tokens per parameter), this model would want ~110k steps.
+
+Sample, prompt `"The city council voted on Tuesday to"`, temperature 0.8, top-p 0.9:
+
+> The city council voted on Tuesday to create a new plan, and the council voted on Wednesday to allow the city council to vote on a new plan in the wake of the construction of a new projects.
+>
+> As the deadline for the general election, the city council voted on Tuesday to allow the city to adopt a new plan to build an infrastructure project in the city to expand the city to a more "technology and social transformations" to replace the existing park space.
+
+The output has the form of news writing (quotes, figures, place names) and mostly grammatical sentences, but no meaning across sentences, and longer samples fall into repetitive loops.
+
+---
+
 ## Usage
 
 Requires [uv](https://github.com/astral-sh/uv).
@@ -94,13 +165,28 @@ Requires [uv](https://github.com/astral-sh/uv).
 # Run the tests
 uv run pytest
 
-# Train
-uv run python scripts/train.py --total_steps 40000 --warmup_steps 2000 --TF32 --compile \
-  --checkpoint_path ./checkpoints/ts_full.pt --log_dir ./runs/ts_full
+# Train (TinyStories, best settings)
+uv run python scripts/train.py --total_steps 40000 --warmup_steps 2000 --max_lr 1e-3 --TF32 --compile \
+  --checkpoint_interval 1000 --checkpoint_path ./checkpoints/ts_full.pt --log_dir ./runs/ts_full
+
+# Train (OpenWebText)
+uv run python scripts/train.py --train_path ./data/owt_train.bin --valid_path ./data/owt_valid.bin \
+  --vocab_size 32000 --total_steps 40000 --warmup_steps 2000 --max_lr 1e-3 --TF32 --compile \
+  --checkpoint_interval 1000 --checkpoint_path ./checkpoints/owt_40k.pt --log_dir ./runs/owt_40k
+
+# Ablations (add one to a train command)
+#   --norm none | post     remove RMSNorm, or use post-norm
+#   --no_rope              no positional embeddings (NoPE)
+#   --ffn silu --d_ff 2048 plain SiLU feed-forward, parameter-matched
 
 # Generate
 uv run python scripts/generate.py --checkpoint_path ./checkpoints/ts_full.pt \
   --prompt "Once upon a time" --temperature 0.8 --top_p 0.9
+uv run python scripts/generate.py --dataset OWT --checkpoint_path ./checkpoints/owt_40k.pt \
+  --prompt "The city council voted on Tuesday to"
+
+# Plot runs
+uv run python scripts/plot_runs.py
 
 # Watch training curves
 uv run tensorboard --logdir runs
@@ -140,7 +226,7 @@ This writes `uint16` token arrays to `data/` (`tinystories_train.bin`, `tinystor
 cs336_basics/
   train_bpe.py       # BPE tokenizer training
   tokenizer.py       # encode / decode
-  model.py           # Transformer components and TransformerLM
+  model.py           # Transformer components, ablation variants, TransformerLM
   nn_utils.py        # cross-entropy, gradient clipping
   optimizer.py       # AdamW, cosine schedule
   data.py            # data loader
@@ -150,6 +236,8 @@ scripts/
   train.py           # training loop
   generate.py        # text generation from a checkpoint
   encode_datasets.py # encode a dataset
+  plot_runs.py       # validation-loss plots from TensorBoard logs
+assets/              # plots
 experiment_log.md    # every run: config, results, what I learned
 ```
 
@@ -157,7 +245,7 @@ experiment_log.md    # every run: config, results, what I learned
 
 ## What's next
 
-Experiments (learning-rate sweep, batch size, ablations: no RMSNorm, post-norm, NoPE, SiLU vs SwiGLU) and OpenWebText run. 
+CS336 Assignment 2 (systems): profiling, FlashAttention-2 in Triton, and distributed training.
 
 ---
 
