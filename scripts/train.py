@@ -113,8 +113,7 @@ valid_data = np.memmap(valid_path, dtype="uint16", mode="r")
 
 raw_model = TransformerLM(vocab_size=vocab_size, context_length=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta, device=device, norm=norm, ffn=ffn)
 
-print(raw_model.layers[0].ffn)
-print(sum(p.numel() for p in raw_model.parameters()))
+print(f"Parameters: {sum(p.numel() for p in raw_model.parameters()):,}")
 
 model = raw_model
 
