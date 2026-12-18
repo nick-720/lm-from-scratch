@@ -37,14 +37,19 @@ swiglu_silu_runs = {
     "silu_5k": "SiLU (no SwiGLU)"
 }
 
-for folder, label in swiglu_silu_runs.items():
+comparison_40k = {
+    "lr_1e-3_40k": "TinyStories 40k",
+    "owt_40k": "OWT 40k"
+}
+
+for folder, label in comparison_40k.items():
     df = load_run(f"./runs/{folder}")
     plt.plot(df["step"], df["loss"], label=label)
 plt.xlabel("Step")
 plt.ylabel("Loss")
 plt.legend()
-plt.ylim(1.5, 3.5)
-plt.savefig("./assets/no_swiglu_comparison.png")
+#plt.ylim(1.5, 3.5)
+plt.savefig("./assets/40k_comp")
 
 
 

@@ -157,9 +157,54 @@ Post norm:
 
 Nearly identical to pre-norm at 4 layers and 1e-3, slightly behind (1.701 vs 1.662); the effect would grow with depth.
 
-# 2026-12-15 - NoPE (RoPE ablations)
+# 2026-12-15 - NoPE (RoPE ablation)
 - Config: defaults, TF32+compile, lr 1e-3, 5k steps (warmup 100), NoPE
-- Change / Why: evalutating the effect of RoPE vs. NoPE (RoPE ablation)
+- Change / Why: evaluating the effect of RoPE vs. NoPE (RoPE ablation)
 - Results/Learned:
 The final gap between NoPE and RoPE is +0.10. At 1k steps the gap is +0.2, and narrows because with NoPE subsequent steps allow attention to build a rough idea of positions just from causal mask data. 
 ![nope](assets/no_rope_comparison.png)
+
+# 2026-12-17 - SiLU (SwiGLU ablation)
+- Config: defaults, SiLU, d_ff 2048, 5k steps (warmup 100), lr 1e-3, TF32+compile
+- Change / Why: evaluation the effect of SiLU (ffn no gate) vs. SwiGLU
+- Results/Learned: A final gap between SwiGLU and SiLU is +0.05. A clear gap early (about 0.1 around step 1000) that narrows to a small, steady one at the end. The 0.05 gap is real but modest. 
+![silu](assets/no_swiglu_comparison)
+
+# 2026-12-18 - OWT 40k training + generation
+- Config (training): defaults, 40k steps (warmup 2k), TF32+compile, lr 1e-3, vocab_size 32000
+- Change / Why: Measuring OWT vs. TinyStories output quality
+- Results: 4.18 val loss, trained in 2.5 hours (~36k tok/s). Underfit- val loss would have dropped futher if ran at ideal step count (~110k)
+- Sample (40k steps, val loss 4.18, temp 0.8, top-p 0.9)
+```text
+Prompt:The city council voted on Tuesday to
+Response: create a new plan, and the council voted on Wednesday to allow the city council to vote on a new plan in the wake of the construction of a new projects.
+
+As the deadline for the general election, the city council voted on Tuesday to allow the city to adopt a new plan to build an infrastructure project in the city to expand the city to a more “technology and social transformations” to replace the existing park space.
+
+The council voted on Tuesday to begin a new development in which the city will vote on a new plan, as well as plans for new public housing units for the new public-private partnership.
+
+The city of Winnipeg, which has proposed a new plan to build a new plan for the city, will open the public space in 11 to 15 years for another new plan, complete with the proposed plans for a new bridge, which will then be built in the current water and will be used to build a new bridge.
+
+The new proposal will transform the project, which would expand the existing bridge, it said.
+
+"It will create a new building to create an arena to transform the city's central infrastructure development into a new community, we're already working on a new project and we want to take a more stage of the project, and this will be a step forward and a step forward," said Transfers.
+
+"It will be a new development and a new development for development and development, while we're excited to see it again in the new area, and it will be a new development for the new construction and development."
+
+The plan would be a five-year, $8.5-billion project, the city's plan to build the new system.
+
+The development will also be part of a plan to create the new project.
+
+The city will be working with two new development teams in the city and to build a new construction site in the future.
+
+The plan will be aimed at the construction and development of new connections between the new tower and the new bridge.
+
+The new plan will connect the new bridge between the existing bridge and the new bridge.
+
+A new plan will be to build the new bridge which will give rise to the new bridge over the bridge as well as the new bridge, according to a new plan.
+
+The new bridge would connect the bridge and connect the new bridge at a new bridge, the plan will install new bridge and access
+```
+- Learned: 
+Training: OWT's loss is higher mainly because the data is more diverse (OWT 4.18, TinyStories 1.41), and that the per-token numbers aren't strictly comparable across tokenizers. 
+Generation: The fluency is mostly grammatical, but it doesn't carry meaning across sentences and falls into repetitive loops with many of the same phrases. The quality is worse because the dataset is more diverse and hard to predict. The same small model and budget can't capture it (it was also undertrained; ideal step count for OWT is ~110k)

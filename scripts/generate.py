@@ -7,7 +7,7 @@ import argparse
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--device", type=str, default="cuda", help="PyTorch device: 'cuda', 'cpu', or 'mps'")
-parser.add_argument("--vocab_size", type=int, default=10000, help="Number of token IDs; must match the tokenizer (10000 TinyStories, 32000 OWT)")
+#parser.add_argument("--vocab_size", type=int, default=10000, help="Number of token IDs; must match the tokenizer (10000 TinyStories, 32000 OWT)")
 parser.add_argument("--context_length", type=int, default=256, help="Tokens per training window; also RoPE's max position")
 parser.add_argument("--d_model", type=int, default=512, help="Number of dimensions per token")
 parser.add_argument("--num_layers", type=int, default=4, help="Number of transformer model blocks")
@@ -21,11 +21,14 @@ parser.add_argument("--prompt", type=str, default="Once upon a time", help="Inpu
 
 parser.add_argument("--temperature", type=float, default=0.8, help="Temperature for generation")
 parser.add_argument("--top_p", type=float, default=0.9, help="Top-p for generation")
+#parser.add_argument("--vocab_filepath", type=str, default="./tokenizers/tinystories_vocab.pkl", help="Path to token vocab; default is TinyStories")
+#parser.add_argument("--merges_filepath", type=str, default="./tokenizers/tinystories_merges.pkl", help="Path to token merges; default is TinyStories")
+parser.add_argument("--dataset", type=str, default="TS", choices=["TS", "OWT"], help="Dataset setup")
 
 args = parser.parse_args()
 
 device = args.device
-vocab_size = args.vocab_size
+#vocab_size = args.vocab_size
 context_length = args.context_length
 d_model = args.d_model
 num_layers = args.num_layers
@@ -35,13 +38,22 @@ rope_theta = args.rope_theta
 temperature = args.temperature
 top_p = args.top_p
 checkpoint_path = args.checkpoint_path
+#vocab_filepath = args.vocab_filepath
+#merges_filepath = args.merges_filepath
 
 prompt = args.prompt
 
+if args.dataset == "OWT":
+    vocab_filepath = "./tokenizers/owt_vocab.pkl"
+    merges_filepath = "./tokenizers/owt_merges.pkl"
+    vocab_size = 32000
+else:
+    vocab_filepath = "./tokenizers/tinystories_vocab.pkl"
+    merges_filepath = "./tokenizers/tinystories_merges.pkl"
+    vocab_size = 10000
+
 model = TransformerLM(vocab_size=vocab_size, context_length=context_length, d_model=d_model, num_layers=num_layers, num_heads=num_heads, d_ff=d_ff, rope_theta=rope_theta, device=device)
 
-vocab_filepath = "./tokenizers/tinystories_vocab.pkl"
-merges_filepath = "./tokenizers/tinystories_merges.pkl"
 tokenizer = Tokenizer.from_files(vocab_filepath, merges_filepath, special_tokens=['<|endoftext|>'])
 eos_id = tokenizer.encode(tokenizer.special_tokens[0])[0]
 
