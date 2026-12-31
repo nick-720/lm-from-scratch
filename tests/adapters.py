@@ -39,7 +39,7 @@ def run_linear(
         Float[Tensor, "... d_out"]: The transformed output of your linear module.
     """
     linear = Linear(d_in, d_out)
-    linear.load_state_dict({"W": weights})
+    linear.load_state_dict({"weight": weights})
     result = linear(in_features)
     return result
 
@@ -64,7 +64,7 @@ def run_embedding(
     """
 
     embedding = Embedding(vocab_size, d_model)
-    embedding.load_state_dict({"E": weights})
+    embedding.load_state_dict({"weight": weights})
     result = embedding(token_ids)
     return result
 
@@ -99,7 +99,7 @@ def run_swiglu(
     # swiglu.w2.weight.data = w2_weight
     # swiglu.w3.weight.data = w3_weight
     swiglu = SwiGLU(d_model, d_ff)
-    swiglu.load_state_dict({"W1.W": w1_weight, "W2.W": w2_weight, "W3.W": w3_weight})
+    swiglu.load_state_dict({"W1.weight": w1_weight, "W2.weight": w2_weight, "W3.weight": w3_weight})
     result = swiglu(in_features)
     return result
 
@@ -158,7 +158,7 @@ def run_multihead_self_attention(
         implementation with the given QKV projection weights and input features.
     """
     rmsa = CausalMultiHeadSelfAttention(d_model, num_heads)
-    rmsa.load_state_dict({"q_proj.W": q_proj_weight, "k_proj.W": k_proj_weight, "v_proj.W": v_proj_weight, "output_proj.W": o_proj_weight})
+    rmsa.load_state_dict({"q_proj.weight": q_proj_weight, "k_proj.weight": k_proj_weight, "v_proj.weight": v_proj_weight, "output_proj.weight": o_proj_weight})
     result = rmsa(in_features)
     return result
 
@@ -201,7 +201,7 @@ def run_multihead_self_attention_with_rope(
         implementation with the given QKV projection weights and input features.
     """
     rmsa = CausalMultiHeadSelfAttention(d_model, num_heads, max_seq_len, theta)
-    rmsa.load_state_dict({"q_proj.W": q_proj_weight, "k_proj.W": k_proj_weight, "v_proj.W": v_proj_weight, "output_proj.W": o_proj_weight})
+    rmsa.load_state_dict({"q_proj.weight": q_proj_weight, "k_proj.weight": k_proj_weight, "v_proj.weight": v_proj_weight, "output_proj.weight": o_proj_weight})
     result = rmsa(in_features, token_positions)
     return result
 
@@ -301,7 +301,7 @@ def run_transformer_block(
         running the Transformer block on the input features while using RoPE.
     """
     rtb = TransformerBlock(d_model, num_heads, d_ff, max_seq_len, theta)
-    rtb.load_state_dict({"ln1.gain": weights["ln1.weight"], "attn.k_proj.W": weights["attn.k_proj.weight"], "attn.q_proj.W": weights["attn.q_proj.weight"], "attn.v_proj.W": weights["attn.v_proj.weight"], "attn.output_proj.W": weights["attn.output_proj.weight"], "ln2.gain": weights["ln2.weight"], "ffn.W1.W": weights["ffn.w1.weight"], "ffn.W2.W": weights["ffn.w2.weight"], "ffn.W3.W": weights["ffn.w3.weight"]})
+    rtb.load_state_dict({"ln1.gain": weights["ln1.weight"], "attn.k_proj.weight": weights["attn.k_proj.weight"], "attn.q_proj.weight": weights["attn.q_proj.weight"], "attn.v_proj.weight": weights["attn.v_proj.weight"], "attn.output_proj.weight": weights["attn.output_proj.weight"], "ln2.gain": weights["ln2.weight"], "ffn.W1.weight": weights["ffn.w1.weight"], "ffn.W2.weight": weights["ffn.w2.weight"], "ffn.W3.weight": weights["ffn.w3.weight"]})
     result = rtb(in_features)
     return result
 
@@ -390,10 +390,6 @@ def run_transformer_lm(
         new_key = key.replace("w1", "W1").replace("w2", "W2").replace("w3", "W3")
         if "ln" in key:
             new_key = new_key.replace("weight", "gain")
-        elif "embeddings" in key:
-            new_key = new_key.replace("weight", "E")
-        else:
-            new_key = new_key.replace("weight", "W")
 
         new_weights[new_key] = value
 
